@@ -22,7 +22,7 @@ jobs:
       BASELINE_SHA: 5ab58bc90694cd466ca41a17ba65588a855f2d7c
     steps:
       - name: Check out contribution commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ca90b1 # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.CONTRIBUTION_SHA }}
           fetch-depth: 2
