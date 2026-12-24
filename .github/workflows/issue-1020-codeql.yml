@@ -1,0 +1,59 @@
+name: Issue 1020 Java CodeQL preflight
+on:
+  push:
+    branches: [ci/issue-1020-codeql]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      CONTRIBUTION_SHA: d67750a9ba0b76bfcb4de726f8b21d8bb245c4db
+      BASELINE_SHA: 5ab58bc90694cd466ca41a17ba65588a855f2d7c
+    steps:
+      - name: Check out contribution
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CONTRIBUTION_SHA }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify source and baseline
+        run: |
+          test "$(git rev-parse HEAD)" = "$CONTRIBUTION_SHA"
+          test "$(git rev-parse HEAD^)" = "$BASELINE_SHA"
+          git log -1 --format='%H %P'
+      - name: Initialize Java CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: java-kotlin
+          build-mode: none
+          queries: security-extended
+      - name: Analyze Java
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          upload: never
+          output: ${{ runner.temp }}/results
+      - name: Check findings in changed files
+        env:
+          SARIF_DIR: ${{ runner.temp }}/results
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          from urllib.parse import unquote
+
+          files = list(Path(os.environ["SARIF_DIR"]).glob("*.sarif"))
+          assert files, "CodeQL did not produce SARIF"
+          changed = subprocess.check_output(["git", "diff", "--name-only", "HEAD^", "HEAD"], text=True).splitlines()
+          results = [result for sarif in files for run in json.loads(sarif.read_text())["runs"]
+                     for result in run.get("results", [])]
+          changed_results = [result for result in results
+                             if any(any(unquote(location["physicalLocation"]["artifactLocation"]["uri"]).endswith(path)
+                                        for path in changed) for location in result.get("locations", []))]
+          print(f"CodeQL reported {len(results)} total findings and {len(changed_results)} in changed files.")
+          assert not changed_results, "Review findings in changed files before submitting"
+          PY
